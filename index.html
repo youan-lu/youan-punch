@@ -299,8 +299,12 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
       <label>起始日期</label><input type="date" id="batchStartDate">
       <div class="grid2">
         <div><label>固定上班時間</label><input type="time" id="batchInTime" value="08:30"></div>
-        <div><label>固定下班時間</label><input type="time" id="batchOutTime" value="17:30"></div>
+        <div><label>固定下班時間</label><input type="time" id="batchOutTime" value="17:30" disabled></div>
       </div>
+      <label style="display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:13px;cursor:pointer;font-weight:normal">
+        <input type="checkbox" id="batchAutoOut" checked onchange="document.getElementById('batchOutTime').disabled=this.checked">
+        🔴 下班自動＝上班＋9小時（建議；勾選後「固定下班時間」不生效，每天各自用當天上班+9h，不會再時數不符）
+      </label>
       <label>補打哪幾天</label>
       <div class="seg-wrap" id="batchDaySegs">
         <div class="seg on" data-v="1" onclick="toggleDay(this)">一</div>
@@ -386,6 +390,16 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
       <div id="attResult" style="margin-top:10px;font-size:13px;color:#4A9460;font-weight:600"></div>
     </div>
     <div class="card">
+      <div class="card-title">📊 月底對帳（上月第一步）</div>
+      <p style="font-size:13px;color:#555;margin-bottom:10px">檢查指定月份有沒有缺卡、請假/加班打卡缺漏、上下班時數不符等異常，結果寫入「月底對帳」分頁。<b>建議每月第一步先跑這個</b>，把抓到的缺漏補正後，再產生月差勤結存、結轉。</p>
+      <div class="grid2">
+        <div><label>年</label><input type="number" id="rcYear" value="2026"></div>
+        <div><label>月</label><input type="number" id="rcMonth" value="11" min="1" max="12"></div>
+      </div>
+      <button class="big-btn" style="background:#2F5639;margin-top:8px" onclick="monthlyReconcile()">📊 執行月底對帳</button>
+      <div id="rcResult" style="margin-top:10px;font-size:13px;color:#4A9460;font-weight:600"></div>
+    </div>
+    <div class="card">
       <div class="card-title">📋 月差勤結存表</div>
       <p style="font-size:13px;color:#555;margin-bottom:10px">產生指定月份的差勤結存表，寫入「月差勤結存」分頁。每人一列，含應出勤日、實出勤日、遲到次數、加班時數、各假別本月已請時數，並自動處理到職/離職員工的計算區間。</p>
       <div class="grid2">
@@ -446,7 +460,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <script>
 // ===== 版本號：每次更新程式時，把這個數字加 1 =====
-const APP_VERSION='2026.10.26.4';
+const APP_VERSION='2026.12.02.2';
 (function(){
   try{
     const saved=localStorage.getItem('app_ver');
@@ -601,6 +615,7 @@ function restoreYM(key, yearId, monthId){
 restoreYM('mr','mrYear','mrMonth');
 restoreYM('av','avYear','avMonth');
 restoreYM('ar','arYear','arMonth');
+restoreYM('rc','rcYear','rcMonth');
 ['leaveDate','otDate','mkDate','adminDate','batchStartDate','editDate','checkDate','attDate','attStart','attEnd'].forEach(id=>{
   const el=document.getElementById(id);if(el)el.value=today;
 });
@@ -1699,7 +1714,9 @@ function adminBatchPunch(){
   const name=document.getElementById('batchEmpSel').value;
   const startDate=document.getElementById('batchStartDate').value;
   const inTime=document.getElementById('batchInTime').value;
-  const outTime=document.getElementById('batchOutTime').value;
+  const autoOut=document.getElementById('batchAutoOut').checked;
+  // 下班自動模式 → 送 'AUTO'，後端每天各自用「當天上班+9h」算；否則用固定下班時間
+  const outTime=autoOut ? 'AUTO' : document.getElementById('batchOutTime').value;
   if(!name){toast('請選擇員工');return;}
   if(!startDate){toast('請選擇起始日期');return;}
   if(batchDays.size===0){toast('請選擇補打的日期');return;}
@@ -1716,11 +1733,18 @@ function adminBatchPunch(){
   dates.forEach(date=>{
     const isWeekend=isOTDate(date);
     if(inTime)localPunch.push({name,dept:emp.dept||'',date,type:'上班',time:inTime,status:'批次補打',shift:getPunchShift(toMins(inTime),isWeekend)});
-    if(outTime)localPunch.push({name,dept:emp.dept||'',date,type:'下班',time:outTime,status:'批次補打',shift:getPunchShift(toMins(outTime),isWeekend)});
+    // 本機先樂觀顯示一筆下班：自動模式時用 上班(本批或當天既有)+9h 推算顯示
+    let dispOut=outTime;
+    if(autoOut){
+      const baseIn=inTime||((getMergedPunch().find(r=>r.name===name&&String(r.date)===date&&r.type==='上班')||{}).time||'');
+      if(baseIn){const om=toMins(baseIn)+9*60;dispOut=`${p2(Math.floor(om/60)%24)}:${p2(om%60)}`;}
+      else dispOut='';
+    }
+    if(dispOut)localPunch.push({name,dept:emp.dept||'',date,type:'下班',time:dispOut,status:'批次補打',shift:getPunchShift(toMins(dispOut),isWeekend)});
   });
   saveLoc();
   fetch(SURL,{method:'POST',body:JSON.stringify({action:'batchPunch',name,dept:emp.dept||'',dates,inTime,outTime})}).catch(()=>{});
-  toast(`已為 ${name} 批次補打 ${dates.length} 天 ✅`);
+  toast(`已為 ${name} 批次補打 ${dates.length} 天 ✅${autoOut?'（下班自動抓上班+9h）':''}`);
 }
 
 function renReviews(){renLV();renOTR();}
@@ -1819,6 +1843,22 @@ function rebuildAttendanceRange(){
       let d;try{d=JSON.parse(raw);}catch(e){res.textContent='❌ 回應格式錯誤：'+raw.substring(0,80);res.style.color='#C75B47';return;}
       if(d.success){res.textContent=`✅ 已處理 ${d.days} 天，共 ${d.added} 筆未完成打卡，已寫入「每日出勤統計」分頁`;res.style.color=d.added>0?'#B5701F':'#4A9460';}
       else{res.textContent='❌ '+(d.error||d.msg||'未知錯誤');res.style.color='#C75B47';}
+    }).catch(err=>{res.textContent='❌ 網路錯誤：'+err;res.style.color='#C75B47';});
+}
+
+// 月底對帳（上月檢查，寫入「月底對帳」分頁）—— 2026.12.02 面板版
+function monthlyReconcile(){
+  const year=document.getElementById('rcYear').value;
+  const month=document.getElementById('rcMonth').value;
+  saveYM('rc', year, month);
+  const res=document.getElementById('rcResult');
+  if(!year||!month){res.textContent='⚠️ 請輸入年和月';res.style.color='#B5701F';return;}
+  res.textContent='⏳ 對帳中，請稍候…';res.style.color='#888';
+  fetch(SURL,{method:'POST',body:JSON.stringify({action:'monthlyReconcile',year,month})})
+    .then(r=>r.text()).then(raw=>{
+      let d;try{d=JSON.parse(raw);}catch(e){res.textContent='❌ 回應格式錯誤：'+raw.substring(0,80);res.style.color='#C75B47';return;}
+      if(d.success){res.textContent=`✅ 已對帳 ${d.ym}，共 ${d.issueCount} 筆異常，請看「月底對帳」分頁`;res.style.color=d.issueCount>0?'#B5701F':'#4A9460';}
+      else{res.textContent='❌ '+(d.msg||d.error||'未知錯誤');res.style.color='#C75B47';}
     }).catch(err=>{res.textContent='❌ 網路錯誤：'+err;res.style.color='#C75B47';});
 }
 
