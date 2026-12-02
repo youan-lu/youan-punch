@@ -201,7 +201,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
     <div class="card-title">🔄 補打卡申請</div>
     <p style="font-size:13px;color:#4A9460;background:#E6F1E9;padding:8px 12px;border-radius:8px;margin-bottom:4px">✅ 補打卡送出後立即生效，試算表顯示「補登」</p>
     <label>補打日期</label><input type="date" id="mkDate" onchange="prefillOutFromIn(selEmp,this.value,'mkOutTime')">
-    <label>原因說明（必填）</label>
+    <label>原因說明（可不填）</label>
     <textarea id="mkReason" rows="3" placeholder="請說明漏打卡原因…"></textarea>
     <button class="big-btn big-btn-amber" onclick="quickMakeupOutOnly()">🔴 只補下班卡（自動抓上班+9小時）</button>
     <p style="font-size:12px;color:#888;margin:4px 0 8px">適合「上班有準時打，只是忘記打下班」的情況——只要選日期，系統會自動讀取當天的上班卡時間、加9小時當作下班時間送出，不用自己選時間。</p>
@@ -462,7 +462,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <script>
 // ===== 版本號：每次更新程式時，把這個數字加 1 =====
-const APP_VERSION='2026.12.02.3';
+const APP_VERSION='2026.12.02.4';
 (function(){
   try{
     const saved=localStorage.getItem('app_ver');
@@ -1173,7 +1173,7 @@ function submitMakeup(){
   const date=document.getElementById('mkDate').value;
   const inTime=document.getElementById('mkInTime').value;
   const outTime=document.getElementById('mkOutTime').value;
-  const reason=document.getElementById('mkReason').value.trim();
+  const reason=document.getElementById('mkReason').value.trim()||'補打卡';  // 2026.12.02.4：原因改可不填，空白就記「補打卡」
   if(!date){toast('請選擇日期');return;}
   {
     const sel=new Date(date+'T00:00:00');
@@ -1181,7 +1181,6 @@ function submitMakeup(){
     if(sel.getTime()>tmr.getTime()){toast('⚠️ 補打卡最遠只能補到明天，不能補後天以後的日期');return;}
   }
   if(!inTime&&!outTime){toast('請至少填一個時間');return;}
-  if(!reason){toast('請填寫漏打原因');return;}
   const emp=EMPS.find(e=>e.name===selEmp)||{};
   if(inTime){
     const im=toMins(inTime);
