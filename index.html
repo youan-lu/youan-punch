@@ -200,7 +200,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
   <div class="card">
     <div class="card-title">🔄 補打卡申請</div>
     <p style="font-size:13px;color:#4A9460;background:#E6F1E9;padding:8px 12px;border-radius:8px;margin-bottom:4px">✅ 補打卡送出後立即生效，試算表顯示「補登」</p>
-    <label>補打日期</label><input type="date" id="mkDate">
+    <label>補打日期</label><input type="date" id="mkDate" onchange="prefillOutFromIn(selEmp,this.value,'mkOutTime')">
     <label>原因說明（必填）</label>
     <textarea id="mkReason" rows="3" placeholder="請說明漏打卡原因…"></textarea>
     <button class="big-btn big-btn-amber" onclick="quickMakeupOutOnly()">🔴 只補下班卡（自動抓上班+9小時）</button>
@@ -211,6 +211,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
       <div><label>🟢 上班時間</label><input type="time" id="mkInTime"></div>
       <div><label>🔴 下班時間</label><input type="time" id="mkOutTime"></div>
     </div>
+    <p style="font-size:11px;color:#888;margin:2px 0 6px">💡 只補下班時，選好日期系統會自動把下班帶成「上班＋9小時」，真的加班或提早走再自己改。</p>
     <button class="big-btn big-btn-green" onclick="submitMakeup()">📤 手動補打卡</button>
   </div>
 </div>
@@ -283,14 +284,15 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
     </div>
     <div class="card">
       <div class="card-title">🔄 補打卡（單日）</div>
-      <label>員工</label><select id="adminEmpSel"></select>
-      <label>日期</label><input type="date" id="adminDate">
+      <label>員工</label><select id="adminEmpSel" onchange="prefillOutFromIn(this.value,document.getElementById('adminDate').value,'adminOutTime')"></select>
+      <label>日期</label><input type="date" id="adminDate" onchange="prefillOutFromIn(document.getElementById('adminEmpSel').value,this.value,'adminOutTime')">
       <button class="big-btn" style="background:#2F5639" onclick="quickAdminStandardDay()">🟢🔴 補上下班卡</button>
       <p style="font-size:12px;color:#888;margin:8px 0">不用填時間，選員工+日期直接按：只缺一邊的話，自動用現有那筆時間±9小時推算；兩邊都沒有的話，用標準班8:30/17:30。其他情況（時間不是這樣算）用下面手動填：</p>
       <div class="grid2">
         <div><label>🟢 上班時間</label><input type="time" id="adminInTime"></div>
         <div><label>🔴 下班時間</label><input type="time" id="adminOutTime"></div>
       </div>
+      <p style="font-size:11px;color:#888;margin:2px 0 6px">💡 選好員工+日期，若當天有上班卡、沒下班卡，系統會自動把下班帶成「上班＋9小時」，真加班再自己改。</p>
       <button class="big-btn big-btn-green" onclick="adminSinglePunch()">✓ 手動補打卡</button>
     </div>
     <div class="card">
@@ -460,7 +462,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <script>
 // ===== 版本號：每次更新程式時，把這個數字加 1 =====
-const APP_VERSION='2026.12.02.2';
+const APP_VERSION='2026.12.02.3';
 (function(){
   try{
     const saved=localStorage.getItem('app_ver');
@@ -1122,6 +1124,21 @@ function autoApproveOT(id){
   saveLoc();updPend();updPanel();renOTR();
   fetch(SURL,{method:'POST',body:JSON.stringify({action:'approveOT',id,approve:true,autoApprove:true})}).catch(()=>{});
   toast(`⏰ ${target.name} 加班已自動核准`);
+}
+
+// 2026.12.02.3：手動補打卡時，自動把「下班」欄位預設帶成「上班+9小時」。
+//   條件：當天已有上班卡、且還沒有下班卡。帶出來仍可自己改（真加班/提早走）。
+//   目的：讓手動補下班也跟自動按鈕、批次一致，避免有人手填整點17:30造成時數不符。
+function prefillOutFromIn(empName, date, outFieldId){
+  const f = document.getElementById(outFieldId); if(!f) return;
+  if(!empName || !date) return;
+  const day = getMergedPunch().filter(r=>r.name===empName && String(r.date)===date);
+  const inRec = day.find(r=>r.type==='上班');
+  const hasOut = day.some(r=>r.type==='下班' || r.type==='請假結束');
+  if(inRec && !hasOut){
+    const om = toMins(inRec.time) + 9*60;
+    f.value = `${p2(Math.floor(om/60)%24)}:${p2(om%60)}`;
+  }
 }
 
 // 只補下班卡：自動讀當天已有的上班卡時間+9小時，不用自己選時間
