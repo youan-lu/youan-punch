@@ -416,6 +416,20 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
       <div id="cfResult" style="margin-top:10px;font-size:13px;color:#4A9460;font-weight:600"></div>
     </div>
     <div class="card">
+      <div class="card-title">🏖️ 特休（試算 / 週年遞延）</div>
+      <p style="font-size:13px;color:#555;margin-bottom:10px">「特休試算」依員工名單到職日＋勞基法級距，算出每人現在應有的特休，寫入「特休試算」分頁供核對（<b>只算不改</b>）。</p>
+      <button class="big-btn" style="background:#2F5639;margin-top:4px" onclick="taxLeaveCalc()">🏖️ 執行特休試算</button>
+      <div id="tlResult" style="margin-top:10px;font-size:13px;color:#4A9460;font-weight:600"></div>
+      <div style="border-top:1px dashed #D8D2C4;margin:14px 0 10px"></div>
+      <p style="font-size:13px;color:#555;margin-bottom:8px"><b>結轉次月後</b>按下方，把該月到職週年／滿半年的人用「前結餘＋到期額度」自動補進期初結存特休欄（遞延制，<b>只影響 2027 以後</b>，可重跑不重複）。</p>
+      <div class="grid2">
+        <div><label>年</label><input type="number" id="tlcYear" value="2027"></div>
+        <div><label>月</label><input type="number" id="tlcMonth" value="1" min="1" max="12"></div>
+      </div>
+      <button class="big-btn big-btn-amber" style="margin-top:4px" onclick="taxLeaveCarry()">🏖️ 特休週年遞延補入</button>
+      <div id="tlcResult" style="margin-top:10px;font-size:13px;color:#4A9460;font-weight:600"></div>
+    </div>
+    <div class="card">
       <div class="card-title">📦 月資料封存</div>
       <p style="font-size:13px;color:#555;margin-bottom:10px">把指定月份的全部資料備份成獨立試算表，存到雲端硬碟「佑安打卡封存／年份」資料夾。系統每月 5 號 09:00 會自動封存上月；校對資料後也可隨時手動重新封存（會覆蓋同月舊檔）。<b>原試算表資料不會被刪除。</b></p>
       <div class="grid2">
@@ -462,7 +476,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <script>
 // ===== 版本號：每次更新程式時，把這個數字加 1 =====
-const APP_VERSION='2026.12.02.4';
+const APP_VERSION='2026.12.24.1';
 (function(){
   try{
     const saved=localStorage.getItem('app_ver');
@@ -1907,6 +1921,37 @@ function carryForward(){
     .then(r=>r.text()).then(raw=>{
       let d;try{d=JSON.parse(raw);}catch(e){res.textContent='❌ 回應格式錯誤：'+raw.substring(0,80);res.style.color='#C75B47';return;}
       if(d.success){res.textContent=`✅ 已將 ${d.from} 期末餘額結轉為 ${d.to} 期初，共 ${d.count} 人，請看「期初結存」分頁`;res.style.color='#4A9460';}
+      else{res.textContent='❌ '+(d.msg||'未知錯誤');res.style.color='#C75B47';}
+    }).catch(err=>{res.textContent='❌ 網路錯誤：'+err;res.style.color='#C75B47';});
+}
+
+// 特休試算：寫入「特休試算」分頁（只算不改）
+function taxLeaveCalc(){
+  const res=document.getElementById('tlResult');
+  res.textContent='⏳ 試算中，請稍候…';res.style.color='#888';
+  fetch(SURL,{method:'POST',body:JSON.stringify({action:'taxLeaveCalc'})})
+    .then(r=>r.text()).then(raw=>{
+      let d;try{d=JSON.parse(raw);}catch(e){res.textContent='❌ 回應格式錯誤：'+raw.substring(0,80);res.style.color='#C75B47';return;}
+      if(d.success){res.textContent=`✅ 已試算 ${d.count} 人（參考日 ${d.refDate}），請看「特休試算」分頁`;res.style.color='#4A9460';}
+      else{res.textContent='❌ '+(d.msg||'未知錯誤');res.style.color='#C75B47';}
+    }).catch(err=>{res.textContent='❌ 網路錯誤：'+err;res.style.color='#C75B47';});
+}
+
+// 特休週年遞延補入：結轉次月後跑，自動補到期特休（遞延，2027+，可重跑）
+function taxLeaveCarry(){
+  const year=document.getElementById('tlcYear').value;
+  const month=document.getElementById('tlcMonth').value;
+  const res=document.getElementById('tlcResult');
+  if(!year||!month){res.textContent='⚠️ 請輸入年和月';res.style.color='#B5701F';return;}
+  if(!confirm(`確定補入 ${year}年${month}月 到期的特休嗎？\n\n請先完成該月的「結轉為次月期初」。\n（只影響 2027 以後，可重複執行不會重複加）`))return;
+  res.textContent='⏳ 補入中，請稍候…';res.style.color='#888';
+  fetch(SURL,{method:'POST',body:JSON.stringify({action:'taxLeaveCarry',year,month})})
+    .then(r=>r.text()).then(raw=>{
+      let d;try{d=JSON.parse(raw);}catch(e){res.textContent='❌ 回應格式錯誤：'+raw.substring(0,80);res.style.color='#C75B47';return;}
+      if(d.success){
+        if(d.changed>0){res.textContent=`✅ 已補入 ${d.ym}，共 ${d.changed} 人：`+(d.list||[]).join('；');res.style.color='#4A9460';}
+        else{res.textContent=`✅ ${d.ym} 本月沒有人到特休里程碑，無需補入`;res.style.color='#888';}
+      }
       else{res.textContent='❌ '+(d.msg||'未知錯誤');res.style.color='#C75B47';}
     }).catch(err=>{res.textContent='❌ 網路錯誤：'+err;res.style.color='#C75B47';});
 }
