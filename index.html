@@ -104,9 +104,9 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
       <label>員工編號</label>
       <select id="loginEmpSel"><option value="">-- 請選擇 --</option></select>
       <label>密碼</label>
-      <input type="password" id="loginPwd" placeholder="預設密碼 0000" onkeydown="if(event.key==='Enter')doLogin()">
+      <input type="password" id="loginPwd" placeholder="請輸入密碼" onkeydown="if(event.key==='Enter')doLogin()">
       <button class="big-btn big-btn-green" onclick="doLogin()">🔓 登入</button>
-      <p style="font-size:12px;color:#888;margin-top:10px;text-align:center">預設密碼 0000，登入後可至「改密碼」自行修改</p>
+      <p style="font-size:12px;color:#888;margin-top:10px;text-align:center">忘記密碼請洽管理員重設</p>
     </div>
   </div>
 </div>
@@ -145,6 +145,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
         <div class="m-item" onclick="goPage('record')"><div class="m-circle mc4">📅</div><div class="m-lbl">打卡記錄</div></div>
         <div class="m-item" onclick="goPage('leaveRec')"><div class="m-circle mc5">📝</div><div class="m-lbl">假單記錄</div></div>
         <div class="m-item" onclick="goPage('balance')"><div class="m-circle mc1">📊</div><div class="m-lbl">我的餘額</div></div>
+        <div class="m-item" onclick="goPage('payslip')"><div class="m-circle mc2">💰</div><div class="m-lbl">我的薪資單</div></div>
         <div class="m-item" id="menuAdmin" style="display:none" onclick="goPage('admin')"><div class="m-circle mc6">⚙️</div><div class="m-lbl">管理員<span class="pend-dot" id="pendDot" style="display:none"></span></div></div>
       </div>
     </div>
@@ -235,6 +236,16 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
   </div>
 </div>
 
+<!-- 我的薪資單 -->
+<div class="sub" id="page-payslip">
+  <div class="back" onclick="goHome()"><span style="font-size:20px;line-height:1">←</span> 返回首頁</div>
+  <div class="card">
+    <div class="card-title">💰 我的薪資單</div>
+    <p style="font-size:13px;color:#555;margin-bottom:10px">只會顯示您本人的薪資單。按「下載」可存到自己的手機；公用電腦請勿下載。</p>
+    <div id="payslipList"></div>
+  </div>
+</div>
+
 <!-- 假單記錄 -->
 <div class="sub" id="page-leaveRec">
   <div class="back" onclick="goHome()"><span style="font-size:20px;line-height:1">←</span> 返回首頁</div>
@@ -246,13 +257,15 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <!-- 修改密碼 -->
 <div class="sub" id="page-changePwd">
-  <div class="back" onclick="goHome()"><span style="font-size:20px;line-height:1">←</span> 返回首頁</div>
+  <div class="back" id="cpBack" onclick="goHome()"><span style="font-size:20px;line-height:1">←</span> 返回首頁</div>
   <div class="card">
     <div class="card-title">🔑 修改密碼</div>
+    <p id="cpForce" style="display:none;font-size:14px;color:#B5701F;background:#FBF1E0;padding:10px 12px;border-radius:8px">請先設定您自己的 6 位數字密碼，設定完成就能繼續使用。</p>
     <label>目前密碼</label><input type="password" id="cpOld" placeholder="目前密碼">
-    <label>新密碼</label><input type="password" id="cpNew" placeholder="至少 4 碼">
-    <label>確認新密碼</label><input type="password" id="cpNew2" placeholder="再輸入一次新密碼">
+    <label>新密碼（6 位數字）</label><input type="password" id="cpNew" inputmode="numeric" maxlength="6" placeholder="6 位數字">
+    <label>確認新密碼</label><input type="password" id="cpNew2" inputmode="numeric" maxlength="6" placeholder="再輸入一次">
     <button class="big-btn big-btn-green" onclick="doChangePwd()">✓ 修改密碼</button>
+    <button class="warn-btn" id="cpLogout" style="display:none" onclick="logout()">登出</button>
   </div>
 </div>
 
@@ -376,7 +389,8 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
     <div class="card">
       <div class="card-title">♻️ 重設員工密碼</div>
       <label>員工</label><select id="resetEmpSel"><option value="">-- 請選擇員工 --</option></select>
-      <button class="big-btn" style="background:#C08A3A" onclick="doResetEmpPwd()">♻️ 重設為 0000</button>
+      <button class="big-btn" style="background:#C08A3A" onclick="doResetEmpPwd()">♻️ 產生臨時密碼</button>
+      <div id="resetResult" style="margin-top:10px;font-size:15px;font-weight:700;color:#3A6947"></div>
     </div>
     <div class="card">
       <div class="card-title">📊 每日出勤統計</div>
@@ -476,7 +490,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <script>
 // ===== 版本號：每次更新程式時，把這個數字加 1 =====
-const APP_VERSION='2026.12.24.1';
+const APP_VERSION='2026.12.29.3';
 (function(){
   try{
     const saved=localStorage.getItem('app_ver');
@@ -844,19 +858,15 @@ function doLogin(){
   fetch(SURL,{method:'POST',body:JSON.stringify({action:'login',empNo,password:pwd})})
     .then(r=>r.json()).then(d=>{
       if(d.success){
-        const info={empNo:d.empNo,name:d.name,dept:d.dept,isAdmin:!!d.isAdmin};
+        const info={empNo:d.empNo,name:d.name,dept:d.dept,isAdmin:!!d.isAdmin,token:d.token||'',mustChange:!!d.mustChange};
         localStorage.setItem('loginEmp',JSON.stringify(info));
         localStorage.removeItem('adm');   // ★ 新員工登入，清除上一人的管理員狀態
         setLoggedInEmp(d.name,d.dept,d.empNo);
         toggleAdminEntry(!!d.isAdmin);    // ★ 依身分顯示/隱藏管理員入口
         showApp();goHome();
+        if(d.mustChange)document.getElementById('cpOld').value=pwd;   // 剛輸入過，免重打
         document.getElementById('loginPwd').value='';
         toast(`歡迎 ${d.name} ✅`);
-        if(d.isDefault){
-          setTimeout(()=>{
-            if(confirm('您目前使用預設密碼 0000，建議立即修改密碼。要現在修改嗎？'))goPage('changePwd');
-          },700);
-        }
       }else{
         toast('❌ '+(d.msg||'登入失敗'));
       }
@@ -902,11 +912,12 @@ function doChangePwd(){
   const n2=document.getElementById('cpNew2').value;
   if(!o||!n){toast('請填寫密碼');return;}
   if(n!==n2){toast('兩次新密碼不一致');return;}
-  if(n.length<4){toast('新密碼至少 4 碼');return;}
+  if(!/^[0-9]{6}$/.test(n)){toast('新密碼必須是 6 位數字');return;}
   fetch(SURL,{method:'POST',body:JSON.stringify({action:'changePassword',empNo:info.empNo,oldPassword:o,newPassword:n})})
     .then(r=>r.json()).then(d=>{
       if(d.success){
         toast('密碼已修改 ✅');
+        info.token=d.token||'';info.mustChange=false;localStorage.setItem('loginEmp',JSON.stringify(info));
         ['cpOld','cpNew','cpNew2'].forEach(id=>document.getElementById(id).value='');
         goHome();
       }else toast('❌ '+(d.msg||'修改失敗'));
@@ -1236,7 +1247,18 @@ function submitMakeup(){
   document.getElementById('mkReason').value='';
 }
 
+// 臨時密碼／舊格式密碼：改好之前，一律停在改密碼頁
+function mustChangePwd(){
+  try{return !!(JSON.parse(localStorage.getItem('loginEmp')||'{}').mustChange);}catch(e){return false;}
+}
 function goPage(p){
+  const force=mustChangePwd();
+  if(force)p='changePwd';
+  if(p==='changePwd'){
+    document.getElementById('cpBack').style.display=force?'none':'';
+    document.getElementById('cpForce').style.display=force?'block':'none';
+    document.getElementById('cpLogout').style.display=force?'block':'none';
+  }
   document.getElementById('homePage').style.display='none';
   document.querySelectorAll('.sub').forEach(x=>x.classList.remove('on'));
   document.getElementById('page-'+p).classList.add('on');
@@ -1244,10 +1266,12 @@ function goPage(p){
   if(p==='record')renRec();
   if(p==='leaveRec')renLvRec();
   if(p==='balance')loadMyBalance();
+  if(p==='payslip')loadMyPayslips();
   if(p==='admin'&&isCurrentAdmin())showAdm();
 }
 
 function goHome(){
+  if(mustChangePwd()){goPage('changePwd');return;}
   document.getElementById('homePage').style.display='flex';
   document.querySelectorAll('.sub').forEach(x=>x.classList.remove('on'));
   loadCloud();
@@ -1293,6 +1317,82 @@ function loadMyBalance(){
       c.innerHTML=html;
     }).catch(err=>{c.innerHTML='<p style="color:#C75B47;padding:1rem">❌ 網路錯誤：'+err+'</p>';});
 }
+// ===== 我的薪資單（2026.12.29.3）=====
+// 通行證在登入時取得，隨 loginEmp 一起存、登出時一起清除
+function loginToken(){
+  try{return (JSON.parse(localStorage.getItem('loginEmp')||'{}').token)||'';}catch(e){return '';}
+}
+function payslipRelogin(){
+  localStorage.removeItem('loginEmp');localStorage.removeItem('adm');localStorage.removeItem('admBy');
+  selEmp=null;location.reload();
+}
+function payslipMsg(box,msg,needLogin){
+  box.innerHTML='';
+  const p=document.createElement('p');
+  p.style.cssText='text-align:center;color:#B5701F;padding:1rem;font-size:15px';
+  p.textContent='⚠️ '+msg;box.appendChild(p);
+  if(needLogin){
+    const b=document.createElement('button');b.className='big-btn';b.textContent='重新登入';
+    b.onclick=payslipRelogin;box.appendChild(b);
+  }
+}
+function payslipPost(payload){
+  return fetch(SURL,{method:'POST',body:JSON.stringify(Object.assign({token:loginToken()},payload))}).then(r=>r.json());
+}
+function loadMyPayslips(){
+  const c=document.getElementById('payslipList');
+  if(!loginToken()){payslipMsg(c,'系統已更新，請重新登入一次',true);return;}
+  c.innerHTML='<div class="loading">讀取中…</div>';
+  payslipPost({action:'payslipList'}).then(d=>{
+    if(!d.success){payslipMsg(c,d.msg||'查詢失敗',d.needLogin);return;}
+    if(!d.items.length){c.innerHTML='<p class="loading">目前沒有您的薪資單</p>';return;}
+    c.innerHTML='';
+    d.items.forEach(it=>{
+      const row=document.createElement('div');row.className='item';
+      row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
+      const n=document.createElement('div');n.className='item-name';n.textContent='📄 '+it.label;
+      const act=document.createElement('div');act.className='punch-edit-btns';
+      if(it.duplicate){act.textContent='檔案重複，請洽行政';act.style.cssText='font-size:13px;color:#B5701F';}
+      else{
+        ['查看','下載'].forEach(t=>{
+          const b=document.createElement('button');b.className='edit-btn';b.textContent=t;
+          b.onclick=()=>openPayslip(it,act,t);act.appendChild(b);
+        });
+      }
+      row.appendChild(n);row.appendChild(act);c.appendChild(row);
+    });
+  }).catch(()=>payslipMsg(c,'網路錯誤，請返回首頁再試一次'));
+}
+function openPayslip(it,act,mode){
+  const btns=[...act.querySelectorAll('button')];
+  const busy=on=>btns.forEach(b=>{b.disabled=on;b.style.opacity=on?'.5':'';});
+  // 查看：先開好分頁，否則手機會把稍後才開的分頁當成廣告擋掉
+  const win=mode==='查看'?window.open('','_blank'):null;
+  busy(true);toast('讀取薪資單中…');
+  const fail=m=>{if(win)win.close();busy(false);toast(m);};
+  payslipPost({action:'payslipFetch',fileId:it.fileId}).then(d=>{
+    if(!d.success){
+      fail('❌ '+(d.msg||'讀取失敗'));
+      if(d.needLogin)payslipMsg(document.getElementById('payslipList'),d.msg,true);
+      return;
+    }
+    const bin=atob(d.base64),arr=new Uint8Array(bin.length);
+    for(let k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);
+    const url=URL.createObjectURL(new Blob([arr],{type:'application/pdf'}));
+    // 換成真正的連結：萬一手機沒自動開啟，再按一次就會開
+    act.innerHTML='';
+    const links={};
+    ['查看','下載'].forEach(t=>{
+      const a=document.createElement('a');a.href=url;a.textContent=t;a.className='edit-btn';a.style.textDecoration='none';
+      if(t==='下載')a.download=d.fileName;else a.target='_blank';
+      act.appendChild(a);links[t]=a;
+    });
+    if(mode==='下載'){links['下載'].click();toast('已下載 '+d.fileName);}
+    else if(win)win.location.href=url;
+    else toast('請再按一次「查看」');
+  }).catch(()=>fail('⚠️ 網路錯誤，請再試一次'));
+}
+
 function renRec(){
   const c=document.getElementById('recordList');
   if(!selEmp){c.innerHTML='<p style="text-align:center;color:#B5701F;padding:1.5rem;font-size:15px">⚠️ 請先回首頁上方選擇您的姓名，才能查看與修改自己的打卡記錄</p>';return;}
@@ -1531,10 +1631,11 @@ function doResetEmpPwd(){
   const empNo=sel.value;
   if(!empNo){toast('請選擇員工');return;}
   const label=sel.options[sel.selectedIndex].textContent;
-  if(!confirm(`確定將 ${label} 的密碼重設為 0000？`))return;
-  fetch(SURL,{method:'POST',body:JSON.stringify({action:'resetEmpPassword',empNo})})
+  if(!confirm(`確定重設 ${label} 的密碼？\n系統會產生一組 6 位數臨時密碼，原密碼立即失效。`))return;
+  const res=document.getElementById('resetResult');res.textContent='';
+  fetch(SURL,{method:'POST',body:JSON.stringify({action:'resetEmpPassword',empNo,token:loginToken()})})
     .then(r=>r.json()).then(d=>{
-      if(d.success)toast('已重設為 0000 ✅');
+      if(d.success&&d.tempPassword){res.textContent=`${d.name} 的臨時密碼：${d.tempPassword}（請當面或私下交給本人）`;toast('已重設 ✅');}
       else toast('❌ '+(d.msg||'重設失敗'));
     }).catch(()=>toast('⚠️ 網路錯誤'));
 }
@@ -2096,7 +2197,7 @@ function toast(msg,ms){
 (function initAuth(){
   try{
     const info=JSON.parse(localStorage.getItem('loginEmp')||'null');
-    if(info&&info.name){setLoggedInEmp(info.name,info.dept,info.empNo);toggleAdminEntry(!!info.isAdmin);showApp();}
+    if(info&&info.name){setLoggedInEmp(info.name,info.dept,info.empNo);toggleAdminEntry(!!info.isAdmin);showApp();if(info.mustChange)goPage('changePwd');}
     else{showLogin();}
   }catch(e){showLogin();}
 })();
