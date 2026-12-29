@@ -90,6 +90,23 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 .modal-btns button{flex:1;padding:14px;border-radius:12px;border:none;font-size:16px;font-weight:700;cursor:pointer}
 .mb-save{background:#4A9460;color:#fff}
 .mb-cancel{background:#EFEBE2;color:#555}
+/* 手機版：首頁縮短，避免功能選單最下排被瀏覽器工具列擋住（2026.12.29.4） */
+@media (max-width:600px){
+  #homePage .hdr{padding:9px 16px}
+  #homePage .hdr h1{font-size:21px}
+  #homePage .emp-bar{padding:6px 14px}
+  #homePage .avatar{width:38px;height:38px}
+  .home-body{padding:8px 14px 96px;gap:6px}
+  .clock{font-size:34px;padding:7px 8px 6px;margin-bottom:8px}
+  .btn-in,.btn-out{padding:12px 8px}
+  .rec-box{padding:6px 10px}
+  .rec-lbl{margin-bottom:2px}
+  #punchStatus{padding:0 14px 8px}
+  .menu-title{margin-bottom:4px}
+  .m-item{min-height:76px;padding:7px 4px;gap:4px}
+  .m-circle{width:38px;height:38px;font-size:19px}
+  .sub{padding-bottom:110px}
+}
 </style>
 </head>
 <body>
@@ -490,7 +507,7 @@ select,input,textarea{width:100%;padding:12px 14px;border:2px solid #D7E2D4;bord
 
 <script>
 // ===== 版本號：每次更新程式時，把這個數字加 1 =====
-const APP_VERSION='2026.12.29.3';
+const APP_VERSION='2026.12.29.4';
 (function(){
   try{
     const saved=localStorage.getItem('app_ver');
@@ -1317,7 +1334,7 @@ function loadMyBalance(){
       c.innerHTML=html;
     }).catch(err=>{c.innerHTML='<p style="color:#C75B47;padding:1rem">❌ 網路錯誤：'+err+'</p>';});
 }
-// ===== 我的薪資單（2026.12.29.3）=====
+// ===== 我的薪資單（2026.12.29.4）=====
 // 通行證在登入時取得，隨 loginEmp 一起存、登出時一起清除
 function loginToken(){
   try{return (JSON.parse(localStorage.getItem('loginEmp')||'{}').token)||'';}catch(e){return '';}
